@@ -113,6 +113,7 @@ jobs:
 
       - name: Package
         run: |
+          # 1. Package Kernel (AnyKernel3)
           git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git ak3
           cp ws/common/out/arch/arm64/boot/Image.gz ak3/
           cd ak3
@@ -121,23 +122,36 @@ jobs:
           sed -i 's/is_slot_device=0;/is_slot_device=auto;/g' anykernel.sh
           zip -r9 ../ak3-package.zip * -x .git README.md *placeholder
           cd ..
-          
-          cat << 'EOF' > service.sh
+
+          # 2. Package Module (BakaSU / KernelSU / Magisk)
+          mkdir -p module
+
+          cat << EOF > module/module.prop
+          id=custom_kernel_tweak
+          name=Custom Kernel Tweaks
+          version=v1.0
+          versionCode=1
+          author=${{ github.event.inputs.user }}
+          description=Tuning VM, I/O queue, CPU schedutil, dan TCP BBR
+          EOF
+
+          cat << 'EOF' > module/customize.sh
+          ui_print "- Installing Custom Kernel Tweaks..."
+          set_perm "$MODPATH/service.sh" 0 0 0755
+          EOF
+
+          cat << 'EOF' > module/service.sh
           #!/system/bin/sh
           while [ "$(getprop sys.boot_completed)" != "1" ]; do
               sleep 2
           done
-          echo 100 > /proc/sys/vm/swappiness
+          echo "bbr" > /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null
+          echo 60 > /proc/sys/vm/swappiness
           echo 0 > /proc/sys/vm/page-cluster
-          echo 60 > /proc/sys/vm/vfs_cache_pressure
-          echo 15 > /proc/sys/vm/dirty_ratio
-          echo 5 > /proc/sys/vm/dirty_background_ratio
-          echo 3000 > /proc/sys/vm/stat_interval
-          echo 0 > /proc/sys/vm/compaction_proactiveness
+          echo 100 > /proc/sys/vm/vfs_cache_pressure
           for queue in /sys/block/*/queue; do
               echo 0 > "$queue/add_random" 2>/dev/null
-              echo 0 > "$queue/iostats" 2>/dev/null
-              echo 2 > "$queue/rq_affinity" 2>/dev/null
+              echo 1 > "$queue/rq_affinity" 2>/dev/null
           done
           for cpu in /sys/devices/system/cpu/cpufreq/policy*; do
               echo "schedutil" > "$cpu/scaling_governor" 2>/dev/null
@@ -145,13 +159,22 @@ jobs:
               echo 15000 > "$cpu/schedutil/down_rate_limit_us" 2>/dev/null
           done
           EOF
-          chmod +x service.sh
 
-      - name: Upload
+          chmod 755 module/service.sh
+          cd module
+          zip -r9 ../tweak-module.zip *
+          cd ..
+
+      - name: Upload Kernel
         uses: actions/upload-artifact@v4
         with:
-          name: build-output
+          name: kernel-build
           path: |
             ak3-package.zip
             ws/common/out/arch/arm64/boot/Image.gz
-            service.sh
+
+      - name: Upload Module
+        uses: actions/upload-artifact@v4
+        with:
+          name: tweak-module
+          path: tweak-module.zip
