@@ -117,9 +117,29 @@ jobs:
           git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git ak3
           cp ws/common/out/arch/arm64/boot/Image.gz ak3/
           cd ak3
-          sed -i 's/do.devicecheck=1/do.devicecheck=0/g' anykernel.sh
-          sed -i 's/block=\/dev\/block\/platform\/omap\/omap_hsmmc.0\/by-name\/boot;/block=auto;/g' anykernel.sh
-          sed -i 's/is_slot_device=0;/is_slot_device=auto;/g' anykernel.sh
+          cat << 'EOF' > anykernel.sh
+          ### AnyKernel3 Ramdisk Mod Script
+          ## osm0sis @ xda-developers
+
+          properties() { '
+          kernel.string=Custom GKI 5.10 Kernel
+          do.devicecheck=0
+          do.modules=0
+          do.systemless=1
+          do.cleanup=1
+          do.cleanuponabort=0
+          '; }
+
+          BLOCK=auto;
+          IS_SLOT_DEVICE=auto;
+          RAMDISK_COMPRESSION=auto;
+          PATCH_VBMETA_FLAG=auto;
+
+          . tools/ak3-core.sh;
+
+          split_boot;
+          flash_boot;
+          EOF
           zip -r9 ../ak3-package.zip * -x .git README.md *placeholder
           cd ..
 
@@ -127,11 +147,11 @@ jobs:
           mkdir -p module
 
           cat << EOF > module/module.prop
-          id=custom_kernel_tweak
-          name=Custom Kernel Tweaks
+          id=kernel_tweaks
+          name=ABeCeDe
           version=v1.0
           versionCode=1
-          author=${{ github.event.inputs.user }}
+          author=norpigataumaunyaapa
           description=Tuning VM, I/O queue, CPU schedutil, dan TCP BBR
           EOF
 
